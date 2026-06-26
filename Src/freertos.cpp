@@ -26,6 +26,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "aihandle.h"
+#include "aitflitehandle.h"
 #include "freerrtos_inc.h"
 #include "analod_driver.h"
 #include "ring_buffer.h"
@@ -49,7 +50,11 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
+#if USE_TFLITE
+ai_tflite_handle* _ai;
+#else
 ai_handle* _ai;
+#endif
 osMessageQueueId_t  dataQueueHandle;
 RingBuffer MainBuffer(BUFFER_SIZE);
 Deserializer* MainDataDeserializer;
@@ -74,7 +79,7 @@ const osThreadAttr_t ParserTask_attributes = {
 osThreadId_t AiTaskHandle;
 const osThreadAttr_t AiTask_attributes = {
   .name = "AiTask",
-  .stack_size = 1024 * 4,
+  .stack_size = 4096 * 4,
   .priority = (osPriority_t) osPriorityNormal1,
 };
 /* Definitions for DataMutex */
@@ -181,30 +186,28 @@ void StartMainTask(void *argument)
   /* init code for USB_DEVICE */
   MX_USB_DEVICE_Init();
   /* USER CODE BEGIN StartMainTask */
-  _ai = new ai_handle();
-  if (!_ai->NN_Init()) {
-      printf("FATAL: Neural network initialization failed!\n");
-      while (1);
-  }
+
+  HAL_GPIO_WritePin(LED0_GPIO_Port, LED1_Pin, GPIO_PIN_SET);
   MesurementData_t mesData;
   /* Infinite loop */
   for(;;)
   {
-    mesData.Led740_1 = 1234;
-    mesData.Led740_2 = 3424;
-    mesData.Led740_3 = 2432;
-    mesData.Led740_4 = 9866;
+#if 0
+    mesData.Led740_1 = 3542;
+    mesData.Led740_2 = 3435;
+    mesData.Led740_3 = 399;
+    mesData.Led740_4 = 299;
 
-    mesData.Led850_1 = 7575;
-    mesData.Led850_2 = 2345;
-    mesData.Led850_3 = 6643;
-    mesData.Led850_4 = 8875;
+    mesData.Led850_1 = 1371;
+    mesData.Led850_2 = 1229;
+    mesData.Led850_3 = 1371;
+    mesData.Led850_4 = 1229;
 
     osStatus_t status = osMessageQueuePut(dataQueueHandle, &mesData, 0, 0);
     if (status != osOK) {
 
     }
-
+#endif
     osDelay(10);
   }
   /* USER CODE END StartMainTask */
@@ -225,8 +228,17 @@ void StartParserTask(void *argument)
   for(;;)
   {
 
-    MainDataDeserializer->process();
-    osDelay(1);
+    Buffer_t buf = MainDataDeserializer->process();
+    if(buf.len > 0)
+    {
+		MesurementData_t mesData;
+		memcpy(&mesData, buf.data, buf.len);
+		osStatus_t status = osMessageQueuePut(dataQueueHandle, &mesData, 0, 0);
+		if (status != osOK) {
+
+		}
+    }
+    osDelay(5);
   }
   /* USER CODE END StartParserTask */
 }
@@ -246,10 +258,19 @@ void StartAiTask(void *argument)
   HAL_DAC_Start(&hdac, DAC_CHANNEL_2);
   HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_12B_R, 0);
   HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_12B_R, 0);
+#if USE_TFLITE
+  _ai = new ai_tflite_handle();
+#else
+  _ai = new ai_handle();
+#endif
+  if (!_ai->NN_Init()) {
+      printf("FATAL: Neural network initialization failed!\n");
+      while (1);
+  }
   /* Infinite loop */
   for(;;)
   {
-    HAL_GPIO_WritePin(LED0_GPIO_Port, LED0_Pin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(LED0_GPIO_Port, LED0_Pin, GPIO_PIN_RESET);
     osStatus_t status = osMessageQueueGet(dataQueueHandle, &mesData, NULL, osWaitForever);
     if (status == osOK) {
       uint16_t rawData[] = {
@@ -264,7 +285,7 @@ void StartAiTask(void *argument)
       };
       uint16_t val = (uint16_t)(_ai->NN_Predict(&rawData[0]) * 4095.0f);
       HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_12B_R, val);
-      HAL_GPIO_WritePin(LED0_GPIO_Port, LED0_Pin, GPIO_PIN_RESET);
+      HAL_GPIO_WritePin(LED0_GPIO_Port, LED0_Pin, GPIO_PIN_SET);
     }
     osDelay(1);
   }

@@ -10,6 +10,11 @@
 
 typedef struct
 {
+  uint32_t TimeSeconds;
+  uint32_t TimeMicroseconds;
+  uint32_t TimeCalcSeconds;
+  uint32_t TimeCalcMicroseconds;
+
   uint16_t Led740_1;
   uint16_t Led740_2;
   uint16_t Led740_3;
@@ -30,8 +35,7 @@ typedef struct
   uint16_t Led850_Bgd_3;
   uint16_t Led850_Bgd_4;
 
-  uint32_t TimeSeconds;
-  uint32_t TimeMicroseconds;
+
 }MesurementData_t;
 
 #endif /* ANALOD_DRIVER_H_ */

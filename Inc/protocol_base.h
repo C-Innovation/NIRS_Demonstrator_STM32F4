@@ -10,6 +10,12 @@
 
 #include "ring_buffer.h"
 static const char* TAG2 = "protocol_base.cpp";
+
+typedef struct
+{
+	uint8_t data[256];
+	size_t len;
+}Buffer_t;
 // ==============================
 // Сериализатор
 // ==============================
@@ -86,8 +92,12 @@ public:
     {}
 
     // Обработать все возможные пакеты в буфере.
-    void process() {
-        while (buffer_.available() >= 8) { // Минимум: заголовок(4) + длина(2) + КС(2)
+    Buffer_t process() {
+    	Buffer_t data_buf;
+    	data_buf.len = 0;
+//        while (buffer_.available() >= 8) { // Минимум: заголовок(4) + длина(2) + КС(2)
+    	if(buffer_.available() < 8)
+    			return data_buf;
             // Ищем заголовок в буфере
             size_t header_pos = find_header();
             if (header_pos == static_cast<size_t>(-1)) {
@@ -97,7 +107,7 @@ public:
                 if (avail > 3) {
                     buffer_.remove(avail - 3);
                 }
-                break;
+                return data_buf;
             }
 
             // Удаляем байты до заголовка
@@ -117,12 +127,12 @@ public:
             if (data_len > MAX_PACKET_SIZE) {
                 // Некорректная длина, пропускаем этот "заголовок"
                 buffer_.remove(1);
-                continue;
+                return data_buf;
             }
 
             if (buffer_.available() < total_packet_len) {
                 // Неполный пакет, ждём новых данных
-                break;
+            	return data_buf;
             }
 
             // Вычисляем контрольную сумму
@@ -133,7 +143,7 @@ public:
             if (calc_crc != recv_crc) {
                 // Контрольная сумма не сошлась, пропускаем этот заголовок
                 buffer_.remove(1);
-                continue;
+                return data_buf;
             }
 
             // Пакет корректен, извлекаем поле данных
@@ -141,26 +151,30 @@ public:
             // но для безопасности лучше выделить память, если данные большие. Здесь используем небольшой
             // стековый массив, но в реальном проекте можно передать callback'у ссылку на RingBuffer
             // и смещение, чтобы избежать копирования. Для простоты копируем.
-            uint8_t data_buf[256]; // Максимальный размер поля данных (можно настроить)
+             // Максимальный размер поля данных (можно настроить)
+
             if (data_len > sizeof(data_buf)) {
                 // Слишком большой пакет — не обрабатываем (можно пропустить)
                 buffer_.remove(1);
-                continue;
+                return data_buf;
             }
 
             // Копируем поле данных из буфера (начиная с позиции 6)
             for (size_t i = 0; i < data_len; ++i) {
-                data_buf[i] = buffer_.peek(6 + i);
+                data_buf.data[i] = buffer_.peek(6 + i);
             }
-
+            data_buf.len = data_len;
             // Вызываем callback
-            if (callback_) {
-                callback_(data_buf, data_len);
-            }
+//            if (callback_) {
+//                callback_(data_buf, data_len);
+//            }
+
+
 
             // Удаляем весь пакет из буфера
             buffer_.remove(total_packet_len);
-        }
+            return data_buf;
+//        }
     }
 
 private:

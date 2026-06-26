@@ -9,7 +9,7 @@
 #define FREERRTOS_H_
 
 #define BUFFER_SIZE (int)4096
-
+#define USE_TFLITE 	1
 #ifdef __cplusplus
 extern "C" {
 #endif
